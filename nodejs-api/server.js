@@ -9,6 +9,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = process.env.REDIS_PORT || 6379;
+const ALERT_DEDUPLICATION_MINUTES = 10;
 
 const redis = new Redis({ host: REDIS_HOST, port: REDIS_PORT });
 
@@ -86,6 +87,28 @@ app.get('/api/tasks/:id/logs', async (req, res) => {
   }
 });
 
+async function shouldSendAlert(taskId) {
+  const lastAlertTime = await db.getLastAlertTime(taskId);
+  if (!lastAlertTime) return true;
+  
+  const now = new Date();
+  const last = new Date(lastAlertTime);
+  const diffMinutes = (now - last) / (1000 * 60);
+  
+  return diffMinutes > ALERT_DEDUPLICATION_MINUTES;
+}
+
+async function queueAlert(taskId, taskName, errorMessage) {
+  const alertData = {
+    taskId,
+    taskName,
+    errorMessage,
+    timestamp: new Date().toISOString()
+  };
+  await redis.lpush('alerts:queue', JSON.stringify(alertData));
+  console.log(`Alert queued for task ${taskId}`);
+}
+
 async function processResultQueue() {
   while (true) {
     try {
@@ -95,6 +118,13 @@ async function processResultQueue() {
       await db.updateTaskStatus(result.taskId, result.status, result.output || '', result.error || '');
       
       await db.addLog(result.taskId, result.status, result.output || '', result.error || '');
+      
+      if (result.status === 'failed') {
+        const task = await db.getTask(result.taskId);
+        if (task && await shouldSendAlert(result.taskId)) {
+          await queueAlert(result.taskId, task.name, result.error || 'Unknown error');
+        }
+      }
     } catch (err) {
       console.error('Error processing result queue:', err);
       await new Promise(resolve => setTimeout(resolve, 1000));
