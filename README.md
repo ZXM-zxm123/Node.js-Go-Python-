@@ -191,8 +191,9 @@ curl -X POST http://localhost:3000/api/tasks \
 ```
 .
 ├── nodejs-api/          # Node.js API 服务
-│   ├── server.js
-│   ├── database.js
+│   ├── server.js        # API 主程序
+│   ├── database.js      # 数据库操作
+│   ├── alert-sender.js  # 告警发送器
 │   ├── package.json
 │   └── Dockerfile
 ├── go-scheduler/        # Go 调度器服务
@@ -206,6 +207,34 @@ curl -X POST http://localhost:3000/api/tasks \
 ├── docker-compose.yml   # Docker Compose 配置
 └── README.md
 ```
+
+## 告警机制
+
+### 功能说明
+
+系统支持任务失败时的告警功能，具有以下特性：
+
+- **自动检测失败任务**：当任务执行状态变为 `failed` 时自动触发告警
+- **去重机制**：同一任务 ID 在 10 分钟内只发送一次告警
+- **异步发送**：使用 Redis 消息队列，不阻塞主流程
+- **告警记录**：所有告警记录会存储到数据库中
+
+### 工作流程
+
+1. **任务失败**：Python 执行器检测到任务失败，发送状态更新
+2. **检测告警**：Node.js API 接收到失败状态，检查是否需要告警
+3. **去重判断**：查询该任务最近一次告警时间
+4. **队列消息**：将告警数据推送到 `alerts:queue` 队列
+5. **发送告警**：alert-sender 服务从队列获取并发送告警
+
+### 扩展告警发送
+
+当前告警发送器仅在日志中记录告警，你可以在 `alert-sender.js` 的 `sendAlert` 函数中添加实际的告警方式，如：
+
+- 邮件通知
+- 钉钉/企业微信机器人
+- Slack 消息
+- 短信通知
 
 ## 技术栈
 

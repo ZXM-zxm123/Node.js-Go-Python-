@@ -40,8 +40,36 @@ function init() {
           FOREIGN KEY (task_id) REFERENCES tasks(id)
         )`);
         
+        db.run(`CREATE TABLE IF NOT EXISTS alerts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id TEXT NOT NULL,
+          task_name TEXT NOT NULL,
+          error_message TEXT,
+          sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (task_id) REFERENCES tasks(id)
+        )`);
+        
         resolve();
       });
+    });
+  });
+}
+
+function addAlert(taskId, taskName, errorMessage) {
+  return new Promise((resolve, reject) => {
+    const sql = `INSERT INTO alerts (task_id, task_name, error_message) VALUES (?, ?, ?)`;
+    db.run(sql, [taskId, taskName, errorMessage], function(err) {
+      if (err) reject(err);
+      else resolve(this.lastID);
+    });
+  });
+}
+
+function getLastAlertTime(taskId) {
+  return new Promise((resolve, reject) => {
+    db.get('SELECT sent_at FROM alerts WHERE task_id = ? ORDER BY sent_at DESC LIMIT 1', [taskId], (err, row) => {
+      if (err) reject(err);
+      else resolve(row ? row.sent_at : null);
     });
   });
 }
@@ -143,4 +171,4 @@ function addLog(taskId, status, output = '', error = '') {
   });
 }
 
-module.exports = { init, allTasks, getTask, createTask, updateTask, updateTaskStatus, deleteTask, getTaskLogs, addLog };
+module.exports = { init, allTasks, getTask, createTask, updateTask, updateTaskStatus, deleteTask, getTaskLogs, addLog, addAlert, getLastAlertTime };
