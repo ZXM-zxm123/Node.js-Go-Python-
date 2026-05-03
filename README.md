@@ -1,2 +1,215 @@
-# Node.js-Go-Python-
-使用 Node.js（Express）提供 REST API 管理任务（增删改查），Go 服务作为核心调度器（基于 cron 和优先级队列），通过 Redis 与 Node.js 通信。Python 作为执行器，订阅任务队列，执行用户提交的 Python/Shell 脚本，返回结果。支持任务依赖（DAG），失败重试，超时控制。Node.js 存储任务日志到 SQLite。输出三端代码及配置文件。
+# 分布式任务调度系统
+
+一个基于 Node.js、Go 和 Python 的分布式任务调度系统，支持任务的创建、调度和执行。
+
+## 架构
+
+- **Node.js API**: 提供 REST API 接口管理任务，使用 SQLite 存储数据
+- **Go 调度器**: 核心调度器，基于 cron 和优先级队列，使用 Redis 与其他服务通信
+- **Python 执行器**: 订阅任务队列，执行用户提交的 Python/Shell 脚本
+
+## 功能特性
+
+- 任务增删改查 (CRUD)
+- 定时任务 (Cron)
+- 优先级队列
+- 任务依赖 (DAG)
+- 失败重试
+- 超时控制
+- 任务日志
+
+## 快速开始
+
+### 使用 Docker Compose (推荐)
+
+```bash
+# 启动所有服务
+docker-compose up -d --build
+
+# 查看日志
+docker-compose logs -f
+
+# 停止服务
+docker-compose down
+```
+
+### 手动启动
+
+#### 1. 启动 Redis
+
+```bash
+# 使用 Docker
+docker run -d -p 6379:6379 redis:7-alpine
+```
+
+#### 2. 启动 Node.js API
+
+```bash
+cd nodejs-api
+npm install
+npm start
+```
+
+#### 3. 启动 Go 调度器
+
+```bash
+cd go-scheduler
+go mod download
+go run main.go
+```
+
+#### 4. 启动 Python 执行器
+
+```bash
+cd python-executor
+pip install -r requirements.txt
+python executor.py
+```
+
+## API 文档
+
+### 创建任务
+
+```bash
+POST /api/tasks
+Content-Type: application/json
+
+{
+  "name": "My Task",
+  "type": "python",
+  "script": "print('Hello, World!')",
+  "cron": "0 * * * *",
+  "dependencies": [],
+  "priority": 5,
+  "maxRetries": 3,
+  "timeout": 300
+}
+```
+
+### 获取所有任务
+
+```bash
+GET /api/tasks
+```
+
+### 获取单个任务
+
+```bash
+GET /api/tasks/{id}
+```
+
+### 更新任务
+
+```bash
+PUT /api/tasks/{id}
+Content-Type: application/json
+
+{
+  "name": "Updated Task"
+}
+```
+
+### 删除任务
+
+```bash
+DELETE /api/tasks/{id}
+```
+
+### 获取任务日志
+
+```bash
+GET /api/tasks/{id}/logs
+```
+
+## 示例
+
+### 执行 Python 脚本
+
+```bash
+curl -X POST http://localhost:3000/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Python Example",
+    "type": "python",
+    "script": "import time\nfor i in range(5):\n    print(i)\n    time.sleep(1)",
+    "priority": 10,
+    "timeout": 10
+  }'
+```
+
+### 执行 Shell 脚本
+
+```bash
+curl -X POST http://localhost:3000/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Shell Example",
+    "type": "shell",
+    "script": "echo \"Hello from Shell\"; ls -la",
+    "priority": 5
+  }'
+```
+
+### 任务依赖
+
+```bash
+# 创建任务 A
+curl -X POST http://localhost:3000/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Task A",
+    "type": "python",
+    "script": "print(\"Task A\")"
+  }'
+
+# 创建任务 B，依赖任务 A
+curl -X POST http://localhost:3000/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Task B",
+    "type": "python",
+    "script": "print(\"Task B\")",
+    "dependencies": ["task-a-id"]
+  }'
+```
+
+### 定时任务
+
+```bash
+curl -X POST http://localhost:3000/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Hourly Task",
+    "type": "python",
+    "script": "print(\"Running hourly task\")",
+    "cron": "0 * * * *"
+  }'
+```
+
+## 项目结构
+
+```
+.
+├── nodejs-api/          # Node.js API 服务
+│   ├── server.js
+│   ├── database.js
+│   ├── package.json
+│   └── Dockerfile
+├── go-scheduler/        # Go 调度器服务
+│   ├── main.go
+│   ├── go.mod
+│   └── Dockerfile
+├── python-executor/     # Python 执行器服务
+│   ├── executor.py
+│   ├── requirements.txt
+│   └── Dockerfile
+├── docker-compose.yml   # Docker Compose 配置
+└── README.md
+```
+
+## 技术栈
+
+- **Node.js**: Express, SQLite, ioredis
+- **Go**: go-redis, robfig/cron
+- **Python**: redis
+- **基础设施**: Redis, Docker
